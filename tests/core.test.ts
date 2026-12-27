@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PIECES, type PieceId, Tile, makeBoard, moveLowerBound, neighbours, scatter } from '../src/core/board';
 import { ALGO_ORDER } from '../src/core/catalog';
 import { type AlgoId, runSearch } from '../src/core/pathfinding';
+import { NEVER, buildCloud, project4, rotate4, tesseract, zeroAngles } from '../src/core/hyper';
 import { countQueens, distanceField, knightsTour, nQueens } from '../src/core/puzzles';
 
 const pieces = Object.keys(PIECES) as PieceId[];
@@ -156,5 +157,67 @@ describe('distance field', () => {
   });
   it('bishop only reaches half the squares', () => {
     expect(distanceField(makeBoard(8), 'bishop', 0).reachable).toBe(32);
+  });
+});
+
+
+describe('hyperspace (4D)', () => {
+  const board = { size: 8, tiles: new Uint8Array(64) };
+  const run = (algo: 'astar' | 'bfs' | 'iddfs' = 'astar') => runSearch(algo, { board, piece: 'knight', start: 0, goal: 63 });
+
+  it('builds one point per open event with valid parents', () => {
+    const r = run();
+    const c = buildCloud(r, 8);
+    expect(c.n).toBe(r.events.filter((e) => e.k === 'open').length);
+    for (let i = 0; i < c.n; i++) expect(c.parent[i]).toBeLessThan(i);
+    for (let i = 0; i < c.n * 4; i++) expect(Math.abs(c.pos[i])).toBeLessThanOrEqual(c.extent + 1e-4);
+  });
+
+  it('reveals a path that reaches the goal', () => {
+    const c = buildCloud(run('bfs'), 8);
+    let k = 0;
+    for (let i = 0; i < c.n; i++) if (c.pathAt[i] !== NEVER) k++;
+    expect(k).toBeGreaterThan(1);
+  });
+
+  it('caps the number of points', () => {
+    const c = buildCloud(run('iddfs'), 8, 50);
+    expect(c.n).toBeLessThanOrEqual(50);
+  });
+
+  it('rotation preserves length and a full turn is the identity', () => {
+    const a = zeroAngles();
+    a.xw = 0.7;
+    a.yw = -1.1;
+    a.tw = 2.3;
+    const v: [number, number, number, number] = [1, 2, 3, 4];
+    const r = rotate4([...v] as typeof v, a);
+    expect(Math.hypot(...r)).toBeCloseTo(Math.hypot(...v), 6);
+    const full = zeroAngles();
+    full.xw = full.yw = full.tw = Math.PI * 2;
+    const id = rotate4([...v] as typeof v, full);
+    v.forEach((x, i) => expect(id[i]).toBeCloseTo(x, 6));
+  });
+
+  it('a quarter turn in xw swaps x into w', () => {
+    const a = zeroAngles();
+    a.xw = Math.PI / 2;
+    const r = rotate4([1, 0, 0, 0], a);
+    expect(r[0]).toBeCloseTo(0, 6);
+    expect(r[3]).toBeCloseTo(1, 6);
+  });
+
+  it('projection is the identity when w = 0 and orthographic when k = 0', () => {
+    const out: [number, number, number] = [0, 0, 0];
+    project4([2, 3, 4, 0], 6, 1, out);
+    expect(out).toEqual([2, 3, 4]);
+    project4([2, 3, 4, 5], 6, 0, out);
+    expect(out).toEqual([2, 3, 4]);
+  });
+
+  it('tesseract has 16 vertices and 32 edges', () => {
+    const t = tesseract(1);
+    expect(t.verts.length).toBe(16);
+    expect(t.edges.length).toBe(32);
   });
 });

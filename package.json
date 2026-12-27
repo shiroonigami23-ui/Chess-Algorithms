@@ -1,6 +1,6 @@
 {
   "name": "chess-algorithms-hub",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "Chess Algorithms Hub: pathfinding, tours, backtracking and distance fields on a chessboard, with 2D and 3D time-stack animations",

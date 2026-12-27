@@ -4,11 +4,11 @@
 
 # ♞ Chess Algorithm Hub
 
-### Watch algorithms *think* on a chessboard — replayed frame by frame in 2D and as a rising 4D space-time landscape
+### Watch algorithms *think* on a chessboard — replayed frame by frame in 2D and as a rising space-time landscape, and as a genuine four-dimensional point cloud you can rotate
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Three.js](https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white) ![Vitest](https://img.shields.io/badge/Vitest-6E9F18?style=for-the-badge&logo=vitest&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
-[![CI](https://img.shields.io/github/actions/workflow/status/shiroonigami23-ui/Chess-Algorithms/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/shiroonigami23-ui/Chess-Algorithms/actions) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE) ![Last commit](https://img.shields.io/github/last-commit/shiroonigami23-ui/Chess-Algorithms?style=flat-square) ![Repo size](https://img.shields.io/github/repo-size/shiroonigami23-ui/Chess-Algorithms?style=flat-square) ![Tests](https://img.shields.io/badge/tests-68_passing-brightgreen?style=flat-square)
+[![CI](https://img.shields.io/github/actions/workflow/status/shiroonigami23-ui/Chess-Algorithms/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/shiroonigami23-ui/Chess-Algorithms/actions) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE) ![Last commit](https://img.shields.io/github/last-commit/shiroonigami23-ui/Chess-Algorithms?style=flat-square) ![Repo size](https://img.shields.io/github/repo-size/shiroonigami23-ui/Chess-Algorithms?style=flat-square) ![Tests](https://img.shields.io/badge/tests-75_passing-brightgreen?style=flat-square)
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/shiroonigami23-ui/Chess-Algorithms?quickstart=1)
 
@@ -21,6 +21,8 @@
 ## 📸 Preview
 
 <p align="center"><img src="assets/showcase.gif" alt="Hub showcase" width="85%"></p>
+
+<p align="center"><img src="assets/hyperspace.gif" alt="Hyperspace: a search rotating through the fourth dimension" width="60%"><br><sub><b>Hyperspace</b>: a Dijkstra search rotating through the cost axis</sub></p>
 
 <table>
 <tr>
@@ -46,12 +48,18 @@
 | **Knight's Tour** | Warnsdorff's heuristic with backtracking, degree overlay and numbered trail. |
 | **N-Queens** | Backtracking replay, solution gallery and a bitmask solution counter. |
 | **Reach** | BFS wavefront distance field for any piece, drawn as numbers or 3D terrain. |
+| **Hyperspace** | Every generated square is a 4D point (column, row, event number, path cost). Rotate it in the column/row/time ↔ cost planes, spin it automatically, change the eye distance and perspective, slice a time slab, and watch the hypercube frame and the "now" hyperplane move with it. |
 | **Arena** | Benchmarks on seeded random boards (expansions, path length, cost, optimality) plus reference cards for every algorithm. |
 
 Every setup is stored in the URL hash (`#/pathfinder?p=…&n=…&g=…`), so any board is shareable.
 
 ## 🌌 What “4D” means here
 
+Two meanings, one per view.
+
+**Hyperspace lab (true 4D).** Each `open` event of a search is a point `(x, y, t, w)`: board column, board row, event number and cost so far. Rotations use the six coordinate planes of ℝ⁴ (the three that mix in `w` are exposed), and a perspective projection along `w` brings the result to 3D. The wireframe is a tesseract bounding the data; the bright cube is the hyperplane `t = now`. Tree edges connect each point to its parent, and the final path is drawn in gold. The maths lives in `src/core/hyper.ts` and is unit-tested (rotations preserve length, a full turn is the identity, a quarter turn in `xw` swaps `x` and `w`).
+
+**Space-time columns (3D + time).** 
 Two spatial axes (the board) + **height** (cost per step, so the cheapest path is literally the lowest ridge) + **time** (playback). The 3D stage is Three.js with instanced columns, spring-smoothed heights, HDR colours feeding a bloom pass, tube paths, beacons and billboard sprites of the pieces. Scrub the timeline and the landscape grows or un-grows.
 
 ## 🧮 Algorithms
@@ -65,7 +73,7 @@ git clone https://github.com/shiroonigami23-ui/Chess-Algorithms.git
 cd Chess-Algorithms
 npm ci
 npm run dev        # http://localhost:5173
-npm test           # 68 tests
+npm test           # 75 tests
 npm run build      # outputs dist/
 ```
 
@@ -75,10 +83,10 @@ Deployment is automatic: pushing to `main` runs tests, builds with Vite and publ
 
 ```
 src/
-  core/    pure, tested logic: board, heap, pathfinding, puzzles, catalog, replay
+  core/    pure, tested logic: board, heap, pathfinding, puzzles, catalog, replay, hyper (4D)
   render/  Board2D canvas renderer, Scene3D (Three.js), palettes
   ui/      dom helper, store (URL-synced), player clock, widgets, stage
-  labs/    pathfinder, race, tour, queens, field, learn, hub
+  labs/    pathfinder, race, tour, queens, field, hyperspace, learn, hub
 ```
 
 Algorithms emit a full event trace; `PathReplay` rebuilds any frame from periodic snapshots, which is what makes scrubbing instant. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

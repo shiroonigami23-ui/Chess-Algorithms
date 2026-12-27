@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-27
+
+### Added
+- **Hyperspace lab**: a real four-dimensional view of any search. Every generated square is a point (column, row, time, cost); rotate it through the cost axis in three 4D planes, auto-spin, tune eye distance and perspective, isolate a time slab, and toggle the tree edges, tesseract frame and the "now" hyperplane
+- `core/hyper.ts` with 4D rotation, perspective projection, tesseract geometry and the trace-to-point-cloud builder
+- 7 new tests (75 total)
+
 ## [2.0.0] - 2026-11-24
 
 ### Changed

@@ -3,6 +3,7 @@ import '@fontsource-variable/jetbrains-mono';
 import './styles/app.css';
 import { fieldLab } from './labs/field';
 import { mountHub } from './labs/hub';
+import { hyperLab } from './labs/hyperspace';
 import { learnLab } from './labs/learn';
 import { pathfinderLab } from './labs/pathfinder';
 import { queensLab } from './labs/queens';
@@ -12,8 +13,8 @@ import type { Lab } from './labs/types';
 import { h } from './ui/dom';
 import { fromQuery, subscribe, toQuery } from './ui/store';
 
-const LABS: Lab[] = [pathfinderLab, raceLab, tourLab, queensLab, fieldLab, learnLab];
-const SETUP_LABS = new Set(['pathfinder', 'race', 'field']);
+const LABS: Lab[] = [pathfinderLab, raceLab, tourLab, queensLab, fieldLab, hyperLab, learnLab];
+const SETUP_LABS = new Set(['pathfinder', 'race', 'field', 'hyperspace']);
 
 const view = h('main', { id: 'view' });
 const rail = h(
