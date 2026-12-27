@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { ALGOS, ALGO_ORDER } from '../core/catalog';
 import { type Angles, NEVER, buildCloud, project4, rotate4, tesseract, zeroAngles } from '../core/hyper';
 import { type AlgoId, runSearch } from '../core/pathfinding';
+import { type GlowPoints, glowPoints, lensPass, nebula } from '../render/quantum';
 import { Scene3D } from '../render/scene3d';
 import { clamp, fmt, h } from '../ui/dom';
 import { Player } from '../ui/player';
+import { Tile } from '../core/board';
 import { clearBoard, randomise, resize, setPiece, setup, subscribe } from '../ui/store';
 import { icon, metric, panel, pieceRow, seg, slider, timeline } from '../ui/widgets';
 import type { Lab } from './types';
@@ -53,7 +55,11 @@ export const hyperLab: Lab = {
     sc.controls.minDistance = 3;
     sc.controls.maxDistance = 140;
     for (const o of sc.scene.children) if (o.name === 'floor' || o instanceof THREE.GridHelper) o.visible = false;
-    sc.scene.fog = new THREE.FogExp2(0x07080d, 0.012);
+    sc.scene.fog = new THREE.FogExp2(0x07080d, 0.008);
+    const sky = nebula();
+    sc.scene.add(sky);
+    const lens = lensPass();
+    sc.addEffect(lens);
 
     const player = new Player();
     const tl = timeline(player, { unit: 'event' });
@@ -79,6 +85,13 @@ export const hyperLab: Lab = {
     let showFrame = true;
     let showSlice = true;
     let slab = 100;
+    type Look = 'quantum' | 'wire' | 'solid';
+    let look: Look = 'quantum';
+    let halo: GlowPoints | null = null;
+    let rings: GlowPoints | null = null;
+    let photons: GlowPoints | null = null;
+    let slices: THREE.LineSegments | null = null;
+    let sliceCap = 0;
 
     // ---------------------------------------------------------------- side panel
     const pieces = pieceRow(setup.piece, (p) => setPiece(p));
@@ -91,6 +104,16 @@ export const hyperLab: Lab = {
         rebuild(true);
       },
       'algos',
+    );
+    const lookSeg = seg<Look>(
+      [
+        { value: 'quantum', label: 'Quantum', title: 'Superposition halos, collapse shockwaves, energy flow' },
+        { value: 'wire', label: 'Wire', title: 'Edges and frame only' },
+        { value: 'solid', label: 'Solid', title: 'Plain points' },
+      ],
+      look,
+      (l) => (look = l),
+      'mini',
     );
     const rot = (key: 'xw' | 'yw' | 'tw', label: string) =>
       slider(label, -180, 180, 0, (v) => (user[key] = (v / 180) * Math.PI), (v) => `${v}°`);
@@ -115,11 +138,15 @@ export const hyperLab: Lab = {
         ['y', 'board row'],
         ['t', 'event number'],
         ['w', 'path cost so far'],
+        ['halo', 'unexpanded (superposed)'],
+        ['ring', 'expanded (collapsed)'],
       ].map(([k, v]) => h('li', null, h('b', null, k), v)),
     );
     const m = {
       points: metric('Points'),
       shown: metric('Visible'),
+      super: metric('Superposed', '#38bdf8'),
+      collapsed: metric('Collapsed', '#fbbf24'),
       span: metric('Cost span'),
       angle: metric('4D angle'),
     };
@@ -130,6 +157,7 @@ export const hyperLab: Lab = {
         h('button.btn', { type: 'button', html: `${icon.dice}<span>Random</span>`, onclick: () => randomise() }),
         h('button.btn', { type: 'button', html: `${icon.eraser}<span>Clear</span>`, onclick: () => clearBoard() }),
       )),
+      panel('Look', lookSeg.el),
       panel('Rotate in 4D', sXW.el, sYW.el, sTW.el, spinCheck, spinSl.el),
       panel('Projection', depthSl.el, perspSl.el, slabSl.el,
         h('div.row.checks', null,
@@ -138,7 +166,7 @@ export const hyperLab: Lab = {
           chk('Now-slice', true, (v) => (showSlice = v)),
         )),
       panel('Axes', axes, legend, note),
-      panel('Cloud', h('div.metrics', null, m.points.el, m.shown.el, m.span.el, m.angle.el)),
+      panel('Cloud', h('div.metrics', null, m.points.el, m.shown.el, m.super.el, m.collapsed.el, m.span.el, m.angle.el)),
     );
 
     // ---------------------------------------------------------------- scene objects
@@ -171,6 +199,21 @@ export const hyperLab: Lab = {
       );
       edges.frustumCulled = false;
       sc.world.add(edges);
+
+      for (const g of [halo, rings, photons]) if (g) { sc.world.remove(g.points); g.dispose(); }
+      halo = glowPoints(n);
+      rings = glowPoints(n, true);
+      photons = glowPoints(n);
+      sc.world.add(halo.points, rings.points, photons.points);
+      if (slices) { sc.dispose3(slices); slices = null; }
+      const sz = setup.board.size;
+      sliceCap = (2 * (sz + 1) + 4 * 4 + sz * sz * 2) * 2;
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sliceCap * 3), 3));
+      sg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sliceCap * 3), 3));
+      slices = new THREE.LineSegments(sg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      slices.frustumCulled = false;
+      sc.world.add(slices);
 
       if (!frame) {
         const g = new THREE.BufferGeometry();
@@ -268,9 +311,66 @@ export const hyperLab: Lab = {
     }
 
     let angleDeg = 0;
-    sc.onFrame = (dt) => {
+    const CYAN = new THREE.Color(0.35, 1.2, 1.5);
+    const WALL = new THREE.Color(1.3, 0.25, 0.3);
+
+    /** Floor boards stacked through time: a bright one at "now" and faint ghosts along the trace. */
+    function updateSlices(a: Angles, cur: number) {
+      if (!slices) return;
+      const size = setup.board.size;
+      const e = cloud.extent;
+      const half = size / 2;
+      const pa = slices.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const ca = slices.geometry.getAttribute('color') as THREE.BufferAttribute;
+      const o: [number, number, number] = [0, 0, 0];
+      let k = 0;
+      const seg = (x0: number, y0: number, x1: number, y1: number, t: number, c: THREE.Color, f: number) => {
+        if (k + 2 > sliceCap) return;
+        for (const [x, y] of [[x0, y0], [x1, y1]]) {
+          v[0] = x; v[1] = y; v[2] = t; v[3] = -e;
+          rotate4(v, a);
+          project4(v, depth, persp, o);
+          pa.setXYZ(k, o[0], o[2], o[1]);
+          ca.setXYZ(k, c.r * f, c.g * f, c.b * f);
+          k++;
+        }
+      };
+      const tNow = (clamp(cur, 0, Math.max(1, cloud.length - 1)) / Math.max(1, cloud.length - 1)) * 2 * e - e;
+      for (let g = 0; g <= 4; g++) {
+        const t = -e + (g / 4) * 2 * e;
+        const f = 0.16;
+        seg(-half, -half, half, -half, t, CYAN, f);
+        seg(half, -half, half, half, t, CYAN, f);
+        seg(half, half, -half, half, t, CYAN, f);
+        seg(-half, half, -half, -half, t, CYAN, f);
+      }
+      for (let i = 0; i <= size; i++) {
+        const q = -half + i;
+        seg(q, -half, q, half, tNow, CYAN, 0.5);
+        seg(-half, q, half, q, tNow, CYAN, 0.5);
+      }
+      const tiles = setup.board.tiles;
+      for (let i = 0; i < tiles.length; i++) {
+        if (tiles[i] !== Tile.Wall) continue;
+        const x = (i % size) - half;
+        const y = Math.floor(i / size) - half;
+        seg(x + 0.1, y + 0.1, x + 0.9, y + 0.9, tNow, WALL, 0.9);
+        seg(x + 0.9, y + 0.1, x + 0.1, y + 0.9, tNow, WALL, 0.9);
+      }
+      for (let i = k; i < sliceCap; i++) { pa.setXYZ(i, 0, 0, 0); ca.setXYZ(i, 0, 0, 0); }
+      pa.needsUpdate = true;
+      ca.needsUpdate = true;
+    }
+
+    sc.onFrame = (dt, time) => {
       player.tick(dt);
-      if (!inst || !edges) return;
+      if (!inst || !edges || !halo || !rings || !photons) return;
+      (lens.uniforms as { uTime: { value: number } }).uTime.value = time;
+      sky.rotation.y += dt * 0.004;
+      const px = (sc.renderer.domElement.height || 800) / (2 * Math.tan((sc.camera.fov * Math.PI) / 360));
+      halo.setScale(px);
+      rings.setScale(px);
+      photons.setScale(px);
       if (spin) spinT += dt * spinRate;
       eff.xy = eff.xt = eff.yt = 0;
       eff.xw = user.xw + (spin ? spinT * 0.31 : 0);
@@ -280,68 +380,139 @@ export const hyperLab: Lab = {
 
       const cur = player.t;
       const slabEv = (slab / 100) * cloud.length;
+      const quantum = look === 'quantum';
       let shown = 0;
+      let superposed = 0;
+      let collapsed = 0;
       const imat = inst.instanceMatrix.array as Float32Array;
       const icol = inst.instanceColor!.array as Float32Array;
       const ep = edgePos;
       const ec = edgeCol;
       const unit = Math.max(0.05, cloud.extent / 20);
+      const bodyK = look === 'solid' ? 1.35 : quantum ? 0.8 : 0.9;
       tmpQ.identity();
 
       for (let i = 0; i < cloud.n; i++) {
         const age = cur - cloud.born[i];
         const alive = age >= 0 && (slab >= 100 || age <= slabEv);
-        let scale = 0;
-        let onPath = false;
-        if (alive) {
-          const s4 = pt(i, eff);
-          const pop = Math.min(1, age / 10);
-          const closedNow = cloud.closed[i] !== NEVER && cloud.closed[i] <= cur;
-          onPath = cloud.pathAt[i] !== NEVER && cloud.pathAt[i] <= cur;
-          scale = unit * s4 * (0.6 + 0.4 * pop) * (onPath ? 1.9 : closedNow ? 1.3 : 0.85);
-          tmpP.set(out[0], out[2], out[1]);
-          tmpS.set(scale, scale, scale);
-          tmpM.compose(tmpP, tmpQ, tmpS);
-          tmpM.toArray(imat, i * 16);
-          ramp(cloud.cost[i], dummyCol);
-          const flash = 1 + Math.max(0, 1 - age / 14) * 1.6;
-          const glow = (onPath ? 1.35 : closedNow ? 1.15 : 0.8) * flash;
-          if (onPath) dummyCol.copy(GOLD);
-          icol[i * 3] = dummyCol.r * glow;
-          icol[i * 3 + 1] = dummyCol.g * glow;
-          icol[i * 3 + 2] = dummyCol.b * glow;
-          shown++;
-          // edge to parent
-          const pi = cloud.parent[i];
-          if (showEdges && pi >= 0) {
-            ep[i * 6] = out[0];
-            ep[i * 6 + 1] = out[2];
-            ep[i * 6 + 2] = out[1];
-            pt(pi, eff);
-            ep[i * 6 + 3] = out[0];
-            ep[i * 6 + 4] = out[2];
-            ep[i * 6 + 5] = out[1];
-            const k = onPath ? 1.6 : 0.34;
-            const c = onPath ? GOLD : dummyCol;
-            for (let j = 0; j < 2; j++) {
-              ec[i * 6 + j * 3] = c.r * k;
-              ec[i * 6 + j * 3 + 1] = c.g * k;
-              ec[i * 6 + j * 3 + 2] = c.b * k;
-            }
-            continue;
-          }
-        } else {
+        halo.alpha[i] = 0;
+        rings.alpha[i] = 0;
+        photons.alpha[i] = 0;
+        if (!alive) {
           tmpM.makeScale(0, 0, 0).toArray(imat, i * 16);
+          ep.fill(0, i * 6, i * 6 + 6);
+          continue;
         }
-        ep.fill(0, i * 6, i * 6 + 6);
+        const s4 = pt(i, eff);
+        let x = out[0];
+        let y = out[2];
+        let z = out[1];
+        const closedAt = cloud.closed[i];
+        const closedNow = closedAt !== NEVER && closedAt <= cur;
+        const onPath = cloud.pathAt[i] !== NEVER && cloud.pathAt[i] <= cur;
+        const frontier = !closedNow;
+        // unexpanded squares exist as a probability cloud: they shimmer in place
+        if (frontier && quantum) {
+          const j = unit * 0.32;
+          x += j * Math.sin(time * 5 + i * 1.7);
+          y += j * Math.cos(time * 6.1 + i * 1.3);
+          z += j * Math.sin(time * 4.3 + i * 0.7);
+        }
+        const pop = Math.min(1, age / 10);
+        const scale = unit * s4 * (0.6 + 0.4 * pop) * (onPath ? 1.9 : closedNow ? 1.3 : 0.85) * bodyK;
+        tmpP.set(x, y, z);
+        tmpS.set(scale, scale, scale);
+        tmpM.compose(tmpP, tmpQ, tmpS);
+        tmpM.toArray(imat, i * 16);
+        ramp(cloud.cost[i], dummyCol);
+        if (onPath) dummyCol.copy(GOLD);
+        const flash = 1 + Math.max(0, 1 - age / 14) * 1.6;
+        const glow = (onPath ? 1.35 : closedNow ? 1.15 : 0.8) * flash;
+        icol[i * 3] = dummyCol.r * glow;
+        icol[i * 3 + 1] = dummyCol.g * glow;
+        icol[i * 3 + 2] = dummyCol.b * glow;
+        shown++;
+        if (frontier) superposed++;
+        else collapsed++;
+
+        if (quantum) {
+          const sizeBase = unit * s4;
+          halo.pos[i * 3] = x;
+          halo.pos[i * 3 + 1] = y;
+          halo.pos[i * 3 + 2] = z;
+          halo.col[i * 3] = dummyCol.r * 1.4;
+          halo.col[i * 3 + 1] = dummyCol.g * 1.4;
+          halo.col[i * 3 + 2] = dummyCol.b * 1.4;
+          if (onPath) {
+            halo.size[i] = sizeBase * 6;
+            halo.alpha[i] = 0.85;
+          } else if (frontier) {
+            halo.size[i] = sizeBase * (6 + 2.2 * Math.sin(time * 3 + i * 1.9));
+            halo.alpha[i] = 0.42 + 0.18 * Math.sin(time * 4 + i);
+          } else {
+            halo.size[i] = sizeBase * 3;
+            halo.alpha[i] = 0.16;
+          }
+          if (closedNow) {
+            const k = (cur - closedAt) / 36;
+            if (k < 1) {
+              rings.pos[i * 3] = x;
+              rings.pos[i * 3 + 1] = y;
+              rings.pos[i * 3 + 2] = z;
+              rings.size[i] = sizeBase * (3 + 20 * k);
+              rings.alpha[i] = 0.9 * (1 - k) * (1 - k);
+              rings.col[i * 3] = dummyCol.r * 1.6;
+              rings.col[i * 3 + 1] = dummyCol.g * 1.6;
+              rings.col[i * 3 + 2] = dummyCol.b * 1.6;
+            }
+          }
+        }
+
+        const pi = cloud.parent[i];
+        if (pi >= 0) {
+          ep[i * 6] = x;
+          ep[i * 6 + 1] = y;
+          ep[i * 6 + 2] = z;
+          pt(pi, eff);
+          ep[i * 6 + 3] = out[0];
+          ep[i * 6 + 4] = out[2];
+          ep[i * 6 + 5] = out[1];
+          const k = onPath ? 1.6 : 0.34;
+          const c = onPath ? GOLD : dummyCol;
+          for (let j = 0; j < 2; j++) {
+            ec[i * 6 + j * 3] = c.r * k;
+            ec[i * 6 + j * 3 + 1] = c.g * k;
+            ec[i * 6 + j * 3 + 2] = c.b * k;
+          }
+          if (quantum) {
+            // a photon travelling parent -> child along the entanglement edge
+            const f = (time * (onPath ? 1.5 : 0.55) + i * 0.37) % 1;
+            photons.pos[i * 3] = ep[i * 6 + 3] + (x - ep[i * 6 + 3]) * f;
+            photons.pos[i * 3 + 1] = ep[i * 6 + 4] + (y - ep[i * 6 + 4]) * f;
+            photons.pos[i * 3 + 2] = ep[i * 6 + 5] + (z - ep[i * 6 + 5]) * f;
+            photons.size[i] = unit * (onPath ? 3.2 : 1.8);
+            photons.alpha[i] = onPath ? 1 : 0.75;
+            photons.col[i * 3] = c.r * 1.5;
+            photons.col[i * 3 + 1] = c.g * 1.5;
+            photons.col[i * 3 + 2] = c.b * 1.5;
+          }
+        } else ep.fill(0, i * 6, i * 6 + 6);
       }
       inst.instanceMatrix.needsUpdate = true;
       inst.instanceColor!.needsUpdate = true;
       (edges.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
       (edges.geometry.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
       edges.visible = showEdges;
+      halo.points.visible = rings.points.visible = photons.points.visible = quantum;
+      halo.commit();
+      rings.commit();
+      photons.commit();
+      if (slices) slices.visible = showSlice && look !== 'solid';
       updateFrame(eff);
+      updateSlices(eff, cur);
       m.shown.set(fmt(shown), `of ${fmt(cloud.n)}`);
+      m.super.set(fmt(superposed), 'frontier');
+      m.collapsed.set(fmt(collapsed), 'expanded');
       m.angle.set(`${angleDeg}°`, 'column ↔ cost');
     };
 

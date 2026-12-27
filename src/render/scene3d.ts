@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import type { Pass } from 'three/addons/postprocessing/Pass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -95,6 +96,12 @@ export class Scene3D {
     this.ro.observe(container);
     this.resize();
     this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /** Insert a full-screen pass just before the final tone-mapping pass (no-op without a composer). */
+  addEffect(pass: Pass) {
+    if (!this.composer) return;
+    this.composer.insertPass(pass, Math.max(1, this.composer.passes.length - 1));
   }
 
   private initComposer() {

@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 - **Hyperspace lab**: a real four-dimensional view of any search. Every generated square is a point (column, row, time, cost); rotate it through the cost axis in three 4D planes, auto-spin, tune eye distance and perspective, isolate a time slab, and toggle the tree edges, tesseract frame and the "now" hyperplane
+- Quantum look for Hyperspace: shimmering superposition halos on the frontier, collapse shockwave rings on expansion, photons flowing along tree edges, time-stacked board slices with walls, nebula backdrop and a lens pass; Wire and Solid looks; live superposed/collapsed counts
+- `render/quantum.ts` (glow sprites, rings, nebula, lens shader) and `Scene3D.addEffect`
 - `core/hyper.ts` with 4D rotation, perspective projection, tesseract geometry and the trace-to-point-cloud builder
 - 7 new tests (75 total)
 

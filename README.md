@@ -22,7 +22,7 @@
 
 <p align="center"><img src="assets/showcase.gif" alt="Hub showcase" width="85%"></p>
 
-<p align="center"><img src="assets/hyperspace.gif" alt="Hyperspace: a search rotating through the fourth dimension" width="60%"><br><sub><b>Hyperspace</b>: a Dijkstra search rotating through the cost axis</sub></p>
+<p align="center"><img src="assets/hyperspace.gif" alt="Hyperspace: a search rotating through the fourth dimension" width="60%"><br><sub><b>Hyperspace</b>: a Dijkstra search in Quantum look: superposed frontier, collapse shockwaves, energy along the tree</sub></p>
 
 <table>
 <tr>
@@ -48,7 +48,7 @@
 | **Knight's Tour** | Warnsdorff's heuristic with backtracking, degree overlay and numbered trail. |
 | **N-Queens** | Backtracking replay, solution gallery and a bitmask solution counter. |
 | **Reach** | BFS wavefront distance field for any piece, drawn as numbers or 3D terrain. |
-| **Hyperspace** | Every generated square is a 4D point (column, row, event number, path cost). Rotate it in the column/row/time ↔ cost planes, spin it automatically, change the eye distance and perspective, slice a time slab, and watch the hypercube frame and the "now" hyperplane move with it. |
+| **Hyperspace** | Every generated square is a 4D point (column, row, event number, path cost). Rotate it in the column/row/time ↔ cost planes, spin it automatically, change eye distance and perspective, slice a time slab, and pick a Quantum, Wire or Solid look. Live counts of superposed (frontier) and collapsed (expanded) squares. |
 | **Arena** | Benchmarks on seeded random boards (expansions, path length, cost, optimality) plus reference cards for every algorithm. |
 
 Every setup is stored in the URL hash (`#/pathfinder?p=…&n=…&g=…`), so any board is shareable.
@@ -57,7 +57,7 @@ Every setup is stored in the URL hash (`#/pathfinder?p=…&n=…&g=…`), so any
 
 Two meanings, one per view.
 
-**Hyperspace lab (true 4D).** Each `open` event of a search is a point `(x, y, t, w)`: board column, board row, event number and cost so far. Rotations use the six coordinate planes of ℝ⁴ (the three that mix in `w` are exposed), and a perspective projection along `w` brings the result to 3D. The wireframe is a tesseract bounding the data; the bright cube is the hyperplane `t = now`. Tree edges connect each point to its parent, and the final path is drawn in gold. The maths lives in `src/core/hyper.ts` and is unit-tested (rotations preserve length, a full turn is the identity, a quarter turn in `xw` swaps `x` and `w`).
+**Hyperspace lab (true 4D).** Each `open` event of a search is a point `(x, y, t, w)`: board column, board row, event number and cost so far. Rotations use the six coordinate planes of ℝ⁴ (the three that mix in `w` are exposed), and a perspective projection along `w` brings the result to 3D. The wireframe is a tesseract bounding the data; the bright cube is the hyperplane `t = now`. Tree edges connect each point to its parent, and the final path is drawn in gold. The **Quantum** look treats the search as a wavefunction: unexpanded squares are shimmering probability clouds (superposition), expanding one collapses it with a shockwave ring, photons travel along the parent→child edges, board slices float through time with walls marked, and a nebula backdrop plus a lens pass (chromatic fringe, vignette, grain) finish the picture. **Wire** and **Solid** looks are there for clarity. The maths lives in `src/core/hyper.ts` and is unit-tested (rotations preserve length, a full turn is the identity, a quarter turn in `xw` swaps `x` and `w`).
 
 **Space-time columns (3D + time).** 
 Two spatial axes (the board) + **height** (cost per step, so the cheapest path is literally the lowest ridge) + **time** (playback). The 3D stage is Three.js with instanced columns, spring-smoothed heights, HDR colours feeding a bloom pass, tube paths, beacons and billboard sprites of the pieces. Scrub the timeline and the landscape grows or un-grows.
